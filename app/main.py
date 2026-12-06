@@ -98,11 +98,13 @@ async def security_headers(request: Request, call_next):
     return response
 
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
+STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 from fastapi.templating import Jinja2Templates
 
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
 def get_csrf_token(request: Request) -> str:

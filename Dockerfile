@@ -35,6 +35,7 @@ COPY --chown=10001:10001 app ./app
 COPY --chown=10001:10001 migrations ./migrations
 COPY --chown=10001:10001 alembic.ini ./alembic.ini
 COPY --chown=10001:10001 static ./static
+RUN test -s /app/static/css/app.css
 COPY --chown=10001:10001 templates ./templates
 
 USER 10001:10001
