@@ -149,3 +149,64 @@ Testy pokrývají registraci, přihlášení, oprávnění, ochranu dokumentů, 
 - pro reálné nasazení by bylo potřeba doplnit řízení přístupů komise, auditní log, zásady ochrany osobních údajů, zálohování a ověření souladu s příslušnými pravidly.
 
 Projekt je tak určen k výuce návrhu relační databáze a webové aplikace, k demonstraci vazeb mezi entitami a k předvedení základního pracovního toku přijímacího řízení.
+
+## Lokální spuštění pomocí Docker Compose
+
+Projekt obsahuje `Dockerfile` a `compose.yaml`. Docker Compose spouští aplikaci FastAPI a databázi PostgreSQL. Databáze i nahrané dokumenty jsou uloženy v oddělených pojmenovaných volumes, takže zůstávají zachovány po běžném zastavení kontejnerů.
+
+### Požadavky
+
+- Docker Desktop pro Windows s podporou Docker Compose v2;
+- spuštěný Docker Engine (Docker Desktop musí být otevřený a ve stavu Running).
+
+### Vygenerování lokální konfigurace
+
+V PowerShellu v kořenové složce projektu spusť:
+
+```powershell
+.\scripts\create_docker_env.ps1
+```
+
+Skript vytvoří `.env.docker` s náhodným tajným klíčem a heslem PostgreSQL. Tento soubor je záměrně ignorovaný Gitem a nesmí se nahrávat na GitHub. Docker konfigurace určená pro lokální test běží s `APP_ENV=development` a je dostupná jen na `127.0.0.1`.
+
+### Sestavení a spuštění
+
+```powershell
+docker compose --env-file .env.docker config --quiet
+docker compose --env-file .env.docker up --build -d
+docker compose --env-file .env.docker ps
+```
+
+Při startu webového kontejneru se nejprve spustí databázové migrace (`alembic upgrade head`) a potom Uvicorn. Aplikace bude dostupná na `http://127.0.0.1:8000`.
+
+Logy aplikace:
+
+```powershell
+docker compose --env-file .env.docker logs -f web
+```
+
+### Vytvoření administrátorského účtu v nové PostgreSQL databázi
+
+Docker Compose používá novou PostgreSQL databázi. Účty z lokální SQLite databáze se automaticky nekopírují. Po prvním spuštění vytvoř nový administrátorský účet:
+
+```powershell
+docker compose --env-file .env.docker exec web python -m app.cli create-admin
+```
+
+Následně otevři `http://127.0.0.1:8000`, přihlas se novým administrátorem a vytvoř zkušební účty uchazečů.
+
+### Zastavení a zachování dat
+
+```powershell
+docker compose --env-file .env.docker down
+```
+
+Tento příkaz zastaví a odstraní kontejnery, ale pojmenované volumes s PostgreSQL databází a dokumenty ponechá zachované. **Nepoužívej `docker compose down -v`, pokud nechceš smazat databázi i nahrané dokumenty.**
+
+Opětovné spuštění:
+
+```powershell
+docker compose --env-file .env.docker up -d
+```
+
+Tato Compose konfigurace slouží pro lokální ověření Docker nasazení. Pro Kubernetes bude potřeba dodat produkční `APP_ENV=production`, skutečnou hodnotu `ALLOWED_HOSTS`, TLS/HTTPS, Kubernetes Secrets a trvalé volumes. Lokální `.env.docker` se do Kubernetes nepřenáší.
