@@ -1,0 +1,160 @@
+{% extends "base.html" %}
+{% block title %}Administrace | Přijímací řízení 2027{% endblock %}
+
+{% block content %}
+<section class="container dashboard-section admin-dashboard">
+    <div class="dashboard-heading">
+        <div>
+            <span class="mini-label">SPRÁVA SYSTÉMU · ŠKOLNÍ ROK 2027</span>
+            <h1>Administrace<span>.</span></h1>
+            <p>Centrální přehled oborů, uchazečů, bodování a výsledků přijímacího řízení.</p>
+        </div>
+        <div class="admin-heading-actions">
+            <a class="button button-outline" href="/admin/export.csv">Export přihlášek ↓</a>
+            <div class="status-pill"><span class="live-dot"></span> ADMINISTRÁTOR</div>
+        </div>
+    </div>
+
+    {% if notice %}<div class="alert alert-success">{{ notice }}</div>{% endif %}
+
+    <div class="admin-stat-grid admin-stat-grid-four">
+        <div class="panel"><span class="mini-label">UCHAZEČI</span><div class="admin-stat-number">{{ total }}</div><p class="overview-description">Registrované účty</p></div>
+        <div class="panel"><span class="mini-label">PŘIHLÁŠKY</span><div class="admin-stat-number">{{ application_total }}</div><p class="overview-description">{{ submitted_total }} čeká na rozhodnutí</p></div>
+        <div class="panel"><span class="mini-label">ZADANÉ VÝSLEDKY</span><div class="admin-stat-number">{{ scored_total }}</div><p class="overview-description">Z {{ application_total }} přihlášek</p></div>
+        <div class="panel"><span class="mini-label">PŘIJATÍ</span><div class="admin-stat-number">{{ accepted_total }}</div><p class="overview-description">Aktuální rozhodnutí</p></div>
+    </div>
+
+    <div class="panel admin-table-panel">
+        <div class="panel-heading">
+            <div><span class="mini-label">01 / NABÍDKA STUDIA</span><h2>Studijní obory</h2><p>Ukázkové obory jsou demonstrační. Kódy, názvy i kapacity můžeš upravit podle zadání školy.</p></div>
+        </div>
+        <div class="demo-data-note"><strong>Ukázková data</strong><span>Počáteční nabídka obsahuje pět orientačních oborů. Před skutečným použitím je nahraď reálnou nabídkou školy.</span></div>
+        <form method="post" action="/admin/obory" class="admin-program-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div><label for="program-code">Kód oboru</label><input id="program-code" name="code" maxlength="20" required placeholder="např. IT-27"></div>
+            <div><label for="program-name">Název oboru</label><input id="program-name" name="name" maxlength="120" required placeholder="Informační technologie"></div>
+            <div><label for="program-capacity">Kapacita</label><input id="program-capacity" name="capacity" type="number" min="1" max="500" value="30" required></div>
+            <div class="admin-program-description"><label for="program-description">Krátký popis</label><input id="program-description" name="description" maxlength="500" placeholder="Zaměření a stručná charakteristika oboru"></div>
+            <button class="button button-primary" type="submit">Přidat obor <span>+</span></button>
+        </form>
+
+        {% if programs %}
+        <div class="admin-program-list">
+            {% for program in programs %}
+            <div class="admin-program-row">
+                <div class="admin-program-main"><strong>{{ program.name }}</strong><small>{{ program.code }}{% if program.description %} · {{ program.description }}{% endif %}</small></div>
+                {% if program.is_active %}<span class="program-active">Zveřejněný</span>{% else %}<span class="program-inactive">Skrytý</span>{% endif %}
+                <form method="post" action="/admin/obory/{{ program.id }}/kapacita" class="capacity-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <label class="sr-only" for="capacity-{{ program.id }}">Kapacita {{ program.name }}</label>
+                    <input id="capacity-{{ program.id }}" name="capacity" type="number" min="1" max="500" value="{{ program.capacity }}" required>
+                    <button class="document-delete" type="submit">Uložit kapacitu</button>
+                </form>
+                <form method="post" action="/admin/obory/{{ program.id }}/prepnout" class="inline-form">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="document-delete" type="submit">{% if program.is_active %}Skrýt{% else %}Zveřejnit{% endif %}</button>
+                </form>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}<div class="document-empty"><strong>Zatím nejsou vytvořené žádné obory</strong><span>Nejprve přidej alespoň jeden obor.</span></div>{% endif %}
+    </div>
+
+    <div class="panel admin-table-panel">
+        <div class="panel-heading">
+            <div><span class="mini-label">02 / PŘIJÍMACÍ ŘÍZENÍ</span><h2>Přihlášky a bodování</h2><p>Zadej výsledky zkoušek. Český jazyk a matematika mají maximálně 50 bodů, školní část maximálně 20 bodů.</p></div>
+        </div>
+        <div class="scoring-guide">
+            <div><b>ČJ</b><span>0–50 bodů</span></div><div><b>MAT</b><span>0–50 bodů</span></div><div><b>ŠKOLA</b><span>0–20 bodů</span></div><div class="scoring-total"><b>CELKEM</b><span>0–120 bodů</span></div>
+        </div>
+        <div class="evaluation-action">
+            <div><strong>Automatické vyhodnocení kapacit</strong><small>Seřadí obodované uchazeče podle bodů, při shodě podle času podání, a přidělí jim nejvyšší volbu s volným místem. Neobodované přihlášky ponechá beze změny.</small></div>
+            <form method="post" action="/admin/vysledky/vyhodnotit">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <button class="button button-primary" type="submit" {% if scored_total == 0 %}disabled{% endif %}>Vyhodnotit výsledky <span>→</span></button>
+            </form>
+        </div>
+        <div class="admin-table-wrap">
+            <table class="admin-table admin-applications-table">
+                <thead><tr><th>PŘIHLÁŠKA / UCHAZEČ</th><th>ZVOLENÉ OBORY</th><th>BODOVÁNÍ</th><th>ROZHODNUTÍ</th></tr></thead>
+                <tbody>
+                {% for application in applications %}
+                <tr>
+                    <td><strong>{{ application.application_number }}</strong><span class="table-subline">{{ application.user.profile.first_name or "" if application.user.profile else "" }} {{ application.user.profile.last_name or "" if application.user.profile else "" }}</span><small class="table-subline">{{ application.user.username }} · {{ application.submitted_at.strftime('%d.%m.%Y') }}</small></td>
+                    <td>{% for choice in application.choices %}<div class="admin-choice"><b>{{ choice.priority }}.</b> {{ choice.program.name }}</div>{% endfor %}</td>
+                    <td>
+                        <form method="post" action="/admin/prihlasky/{{ application.id }}/body" class="score-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <label>ČJ <input name="czech_points" type="number" min="0" max="50" value="{{ application.exam_result.czech_points if application.exam_result else '' }}" required></label>
+                            <label>MAT <input name="math_points" type="number" min="0" max="50" value="{{ application.exam_result.math_points if application.exam_result else '' }}" required></label>
+                            <label>Škola <input name="school_points" type="number" min="0" max="20" value="{{ application.exam_result.school_points if application.exam_result else 0 }}" required></label>
+                            <button class="button button-primary button-small" type="submit">Uložit body</button>
+                        </form>
+                        {% if application.exam_result %}<span class="score-total">Celkem: <b>{{ application.exam_result.total_points }} / 120</b></span>{% else %}<span class="muted-small">Zatím neobodováno</span>{% endif %}
+                    </td>
+                    <td>
+                        <span class="admin-status">{{ application.status }}</span>
+                        {% if application.admitted_program %}<small class="table-subline">Obor: {{ application.admitted_program.name }}</small>{% endif %}
+                        <form method="post" action="/admin/prihlasky/{{ application.id }}/stav" class="admin-status-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <select name="status" aria-label="Stav přihlášky {{ application.application_number }}">
+                                {% for status in statuses %}<option value="{{ status }}" {% if application.status == status %}selected{% endif %}>{{ status }}</option>{% endfor %}
+                            </select>
+                            <input name="admin_note" maxlength="1000" value="{{ application.admin_note or '' }}" placeholder="Poznámka pro uchazeče">
+                            <button class="button button-outline button-small" type="submit">Uložit stav</button>
+                        </form>
+                    </td>
+                </tr>
+                {% else %}<tr><td colspan="4" class="admin-empty">Zatím nebyla podána žádná přihláška.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="panel admin-table-panel">
+        <div class="panel-heading"><div><span class="mini-label">03 / VÝSLEDKOVÉ LISTINY</span><h2>Pořadí podle oborů</h2><p>Pořadí zobrazuje pouze uchazeče, kterým už byly zadány body. Označení přijetí se aktualizuje po vyhodnocení kapacit.</p></div></div>
+        <div class="rankings-grid">
+            {% for group in program_rankings %}
+            <section class="ranking-card">
+                <div class="ranking-heading"><div><strong>{{ group.program.name }}</strong><small>{{ group.program.code }} · kapacita {{ group.program.capacity }}</small></div><span>{{ group.candidates|length }} bodovaných</span></div>
+                {% if group.candidates %}
+                <div class="ranking-list">
+                    {% for row in group.candidates %}
+                    <div class="ranking-row">
+                        <span class="ranking-position">{{ row.rank }}</span>
+                        <div class="ranking-person"><b>{{ row.application.user.profile.first_name or row.application.user.username if row.application.user.profile else row.application.user.username }} {{ row.application.user.profile.last_name or '' if row.application.user.profile else '' }}</b><small>{{ row.application.application_number }}</small></div>
+                        <strong class="ranking-points">{{ row.points }} b.</strong>
+                        {% if row.is_admitted_here %}<span class="program-active">Přijat/a</span>{% elif row.application.status == 'Nepřijat/a' %}<span class="program-inactive">Nepřijat/a</span>{% else %}<span class="muted-small">V pořadí</span>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}<div class="document-empty"><strong>Zatím bez výsledků</strong><span>Po zadání bodů se zde zobrazí pořadí uchazečů.</span></div>{% endif %}
+            </section>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="panel admin-table-panel">
+        <div class="panel-heading"><div><span class="mini-label">04 / EVIDENCE UCHAZEČŮ</span><h2>Registrovaní uchazeči</h2><p>Osobní údaje a dokumenty jednotlivých uživatelů.</p></div></div>
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead><tr><th>UŽIVATEL</th><th>JMÉNO A PŘÍJMENÍ</th><th>E-MAIL</th><th>STAV PROFILU</th><th>DOKUMENTY</th></tr></thead>
+                <tbody>
+                {% for applicant in applicants %}
+                <tr>
+                    <td><strong>{{ applicant.username }}</strong></td>
+                    <td>{{ applicant.profile.first_name or "Nevyplněno" if applicant.profile else "Nevyplněno" }} {{ applicant.profile.last_name or "" if applicant.profile else "" }}</td>
+                    <td>{{ applicant.profile.email or "Nevyplněno" if applicant.profile else "Nevyplněno" }}</td>
+                    <td><span class="admin-status">{{ applicant.profile.status if applicant.profile else "Bez profilu" }}</span></td>
+                    <td>
+                        {% if applicant.documents %}<div class="admin-document-links">{% for document in applicant.documents %}<div><a href="/dokumenty/{{ document.id }}">{{ document.original_filename }}</a><small>{{ "%.1f"|format(document.size_bytes / 1024) }} KB</small><form method="post" action="/dokumenty/{{ document.id }}/smazat"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="document-delete">Smazat</button></form></div>{% endfor %}</div>
+                        {% else %}<span class="muted-small">Bez příloh</span>{% endif %}
+                    </td>
+                </tr>
+                {% else %}<tr><td colspan="5" class="admin-empty">Zatím nejsou registrováni žádní uchazeči.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+{% endblock %}

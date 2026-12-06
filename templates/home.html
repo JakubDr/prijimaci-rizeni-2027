@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Přijímací řízení 2027 | Informační portál{% endblock %}
+
+{% block content %}
+<section class="hero">
+    <div class="hero-glow hero-glow-one"></div>
+    <div class="hero-glow hero-glow-two"></div>
+    <div class="container hero-grid">
+        <div class="hero-copy">
+            <div class="eyebrow"><span class="live-dot"></span> INFORMAČNÍ PORTÁL · 2027</div>
+            <h1>Tvá další kapitola <span>začíná zde.</span></h1>
+            <p class="hero-description">
+                Přehledné místo pro výběr studijních oborů, podání přihlášky,
+                správu dokumentů a sledování výsledku přijímacího řízení.
+            </p>
+            <div class="hero-actions">
+                {% if user and user.role == 'admin' %}
+                    <a class="button button-primary" href="/admin">Otevřít administraci <span>→</span></a>
+                {% elif user %}
+                    <a class="button button-primary" href="/prehled">Otevřít můj přehled <span>→</span></a>
+                {% else %}
+                    <a class="button button-primary" href="/registrace">
+                        Vytvořit účet <span>→</span>
+                    </a>
+                    <a class="button button-outline" href="/prihlaseni">Už mám účet</a>
+                {% endif %}
+            </div>
+            <div class="hero-note">
+                <span class="note-check">✓</span>
+                Jedno místo. Vše důležité pod kontrolou.
+            </div>
+        </div>
+
+        <div class="hero-visual">
+            <div class="visual-orbit orbit-one"></div>
+            <div class="visual-orbit orbit-two"></div>
+            <div class="portal-preview">
+                <div class="preview-top">
+                    <div class="preview-brand"><span class="preview-icon">P</span> PORTÁL UCHAZEČE</div>
+                    <span class="preview-status"><i></i> ONLINE</span>
+                </div>
+                <div class="preview-heading">
+                    <span class="mini-label">OSOBNÍ PŘEHLED</span>
+                    <h2>Vítej v portálu.</h2>
+                    <p>Vše pro tvou přihlášku přehledně na jednom místě.</p>
+                </div>
+                <div class="preview-progress">
+                    <div class="progress-label"><span>Stav přihlášky</span><strong>ZAČÍNÁME</strong></div>
+                    <div class="progress-track"><span></span></div>
+                </div>
+                <div class="preview-items">
+                    <div class="preview-item"><span class="item-symbol symbol-blue">01</span><span><b>Osobní údaje</b><small>Vyplnění profilu</small></span><span class="item-arrow">↗</span></div>
+                    <div class="preview-item"><span class="item-symbol symbol-purple">02</span><span><b>Dokumenty</b><small>Správa příloh</small></span><span class="item-arrow">↗</span></div>
+                    <div class="preview-item"><span class="item-symbol symbol-green">03</span><span><b>Moje přihláška</b><small>Stav a přehled</small></span><span class="item-arrow">↗</span></div>
+                </div>
+                <div class="preview-foot"><span>BEZPEČNÝ UŽIVATELSKÝ PORTÁL</span><span>2027</span></div>
+            </div>
+            <div class="floating-tag"><span>✦</span> Přehledně a bezpečně</div>
+        </div>
+    </div>
+    <div class="hero-bottom-line"></div>
+</section>
+
+<section class="container features-section">
+    <div class="section-heading">
+        <span class="mini-label">JEDNODUŠE A PŘEHLEDNĚ</span>
+        <h2>Vše důležité na jednom místě.</h2>
+        <p>Od založení účtu přes bodování a pořadníky až po výsledky přijímacího řízení.</p>
+    </div>
+    <div class="feature-grid">
+        <article class="feature-card">
+            <div class="feature-icon icon-blue">01</div>
+            <h3>Výběr studijních oborů</h3>
+            <p>Uchazeč si zvolí první a případně druhý preferovaný obor.</p>
+        </article>
+        <article class="feature-card">
+            <div class="feature-icon icon-purple">02</div>
+            <h3>Elektronická přihláška</h3>
+            <p>Podání přihlášky s evidenčním číslem a bezpečným uložením dokumentů.</p>
+        </article>
+        <article class="feature-card">
+            <div class="feature-icon icon-green">03</div>
+            <h3>Bodování a výsledky</h3>
+            <p>Evidence bodů, pořadí podle oborů a přehled přijatých uchazečů.</p>
+        </article>
+    </div>
+</section>
+
+<section class="bottom-cta">
+    <div class="container cta-inner">
+        <div>
+            <span class="mini-label">PŘIPRAVEN ZAČÍT?</span>
+            <h2>Vytvoř si svůj účet.</h2>
+            <p>Registrace zabere jen okamžik.</p>
+        </div>
+        {% if user and user.role == 'admin' %}
+            <a class="button button-primary" href="/admin">Otevřít administraci →</a>
+        {% elif user %}
+            <a class="button button-primary" href="/prehled">Pokračovat do portálu →</a>
+        {% else %}
+            <a class="button button-primary" href="/registrace">Začít nyní →</a>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,253 @@
+{% extends "base.html" %}
+{% block title %}Můj přehled | Přijímací řízení 2027{% endblock %}
+
+{% block content %}
+<section class="dashboard-section container">
+    <div class="dashboard-heading">
+        <div>
+            <span class="mini-label">OSOBNÍ ZÓNA UCHAZEČE</span>
+            <h1>Můj přehled<span>.</span></h1>
+            <p>Vítej zpět, {{ user.username }}. Tady můžeš spravovat svou přihlášku.</p>
+        </div>
+        <div class="status-pill"><span class="live-dot"></span> ÚČET AKTIVNÍ</div>
+    </div>
+
+    {% if message %}<div class="alert alert-success">{{ message }}</div>{% endif %}
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+    <div class="dashboard-grid">
+        <section class="panel profile-panel">
+            <div class="panel-heading">
+                <div>
+                    <span class="mini-label">01 / PROFIL</span>
+                    <h2>Osobní údaje</h2>
+                    <p>Doplň informace potřebné k přihlášce.</p>
+                </div>
+                <div class="panel-icon icon-blue">01</div>
+            </div>
+
+            <form method="post" action="/prehled/profil" class="profile-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+                <div class="form-two-columns">
+                    <div>
+                        <label for="first_name">Jméno</label>
+                        <input id="first_name" name="first_name" type="text"
+                               maxlength="80" required
+                               value="{{ profile.first_name or '' }}"
+                               placeholder="Jan">
+                    </div>
+                    <div>
+                        <label for="last_name">Příjmení</label>
+                        <input id="last_name" name="last_name" type="text"
+                               maxlength="80" required
+                               value="{{ profile.last_name or '' }}"
+                               placeholder="Novák">
+                    </div>
+                </div>
+
+                <label for="email">E-mailová adresa</label>
+                <input id="email" name="email" type="email" maxlength="254"
+                       required value="{{ profile.email or '' }}"
+                       placeholder="jan.novak@email.cz">
+
+                <button class="button button-primary" type="submit">
+                    Uložit osobní údaje <span>→</span>
+                </button>
+            </form>
+        </section>
+
+        <aside class="panel overview-panel">
+            <span class="mini-label">02 / STAV PŘIHLÁŠKY</span>
+            <h2>Tvůj postup</h2>
+            <p class="overview-description">Připrav si údaje a podklady pro svou přihlášku.</p>
+
+            <div class="progress-large"><div></div></div>
+            <div class="progress-caption"><span>Stav profilu</span><strong>
+                {% if profile and profile.first_name and profile.last_name and profile.email %}
+                    ZÁKLAD VYPLNĚN
+                {% else %}
+                    ROZPRACOVÁNO
+                {% endif %}
+            </strong></div>
+
+            <div class="overview-check">
+                <span class="check-icon">✓</span>
+                <span><b>Uživatelský účet</b><small>Účet je vytvořený</small></span>
+            </div>
+            <div class="overview-check">
+                {% if profile and profile.first_name and profile.last_name and profile.email %}
+                    <span class="check-icon">✓</span>
+                {% else %}
+                    <span class="check-icon check-pending">○</span>
+                {% endif %}
+                <span><b>Osobní údaje</b><small>Jméno, příjmení a e-mail</small></span>
+            </div>
+            <div class="overview-check">
+                {% if application %}
+                    <span class="check-icon">✓</span>
+                    <span><b>Přihláška</b><small>{{ application.application_number }} · {{ application.status }}</small></span>
+                {% else %}
+                    <span class="check-icon check-pending">○</span>
+                    <span><b>Přihláška</b><small>Zatím nebyla odeslána</small></span>
+                {% endif %}
+            </div>
+            <div class="overview-check">
+                {% if documents %}
+                    <span class="check-icon">✓</span>
+                    <span><b>Dokumenty</b><small>{{ documents|length }} nahraných souborů</small></span>
+                {% else %}
+                    <span class="check-icon check-pending">○</span>
+                    <span><b>Dokumenty</b><small>Zatím nemáš nahrané žádné soubory</small></span>
+                {% endif %}
+            </div>
+        </aside>
+    </div>
+
+    <section class="panel application-panel">
+        <div class="panel-heading">
+            <div>
+                <span class="mini-label">03 / PŘIHLÁŠKA</span>
+                <h2>Přihláška ke studiu</h2>
+                <p>Vyber si obory podle pořadí, ve kterém o ně máš zájem.</p>
+            </div>
+            <div class="panel-icon icon-green">2027</div>
+        </div>
+
+        {% if application %}
+            <div class="application-summary">
+                <div>
+                    <span class="mini-label">EVIDENČNÍ ČÍSLO</span>
+                    <strong class="application-number">{{ application.application_number }}</strong>
+                </div>
+                <span class="application-status">{{ application.status }}</span>
+            </div>
+            <div class="application-choices">
+                {% for choice in application.choices %}
+                    <div class="application-choice-row">
+                        <span class="choice-priority">{{ choice.priority }}.</span>
+                        <div><strong>{{ choice.program.name }}</strong><small>Kód oboru: {{ choice.program.code }}</small></div>
+                    </div>
+                {% endfor %}
+            </div>
+            <p class="application-date">Odesláno {{ application.submitted_at.strftime('%d.%m.%Y %H:%M') }}</p>
+            {% if application.admin_note %}
+                <div class="application-admin-note"><strong>Zpráva od přijímací komise</strong><p>{{ application.admin_note }}</p></div>
+            {% endif %}
+            {% if application.exam_result %}
+                <div class="exam-result-panel">
+                    <div class="exam-result-heading"><div><span class="mini-label">VÝSLEDEK PŘIJÍMACÍ ZKOUŠKY</span><strong> {{ application.exam_result.total_points }} / 120 bodů</strong></div>
+                        {% if application.admitted_program %}<span class="program-active">Přijat/a</span>{% elif application.status == 'Nepřijat/a' %}<span class="program-inactive">Nepřijat/a</span>{% else %}<span class="program-inactive">Výsledek se vyhodnocuje</span>{% endif %}
+                    </div>
+                    <div class="exam-score-grid">
+                        <div><small>Český jazyk</small><b>{{ application.exam_result.czech_points }} / 50</b></div>
+                        <div><small>Matematika</small><b>{{ application.exam_result.math_points }} / 50</b></div>
+                        <div><small>Školní část</small><b>{{ application.exam_result.school_points }} / 20</b></div>
+                    </div>
+                    {% if application.admitted_program %}
+                        <p class="admission-outcome">Byl/a jsi přijat/a do oboru <strong>{{ application.admitted_program.name }}</strong>.</p>
+                    {% elif application.status == 'Nepřijat/a' %}
+                        <p class="admission-outcome">Podle aktuálního vyhodnocení se na žádnou zvolenou volbu nevešla volná kapacita.</p>
+                    {% else %}
+                        <p class="admission-outcome">Body už jsou zadané. Konečné rozhodnutí bude viditelné po vyhodnocení kapacit administrátorem.</p>
+                    {% endif %}
+                    {% if choice_rankings %}
+                        <div class="applicant-rankings"><strong>Aktuální pořadí podle zvolených oborů</strong>
+                            {% for ranking in choice_rankings %}
+                                <div><span>{{ ranking.priority }}. {{ ranking.program.name }}</span><b>{% if ranking.position %}{{ ranking.position }}. / {{ ranking.applicant_count }}{% else %}Bez pořadí{% endif %}</b></div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </div>
+            {% elif application.status in ['Podaná', 'Kontrola'] %}
+                <div class="application-admin-note"><strong>Čeká se na výsledky</strong><p>Přijímací komise zatím nezadala bodové hodnocení. Jakmile budou body a pořadí vyhodnoceny, zobrazí se zde výsledek.</p></div>
+            {% endif %}
+        {% elif study_programs %}
+            <form method="post" action="/prehled/prihlaska" class="application-form">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <div class="form-two-columns">
+                    <div>
+                        <label for="first-choice">1. volba oboru</label>
+                        <select id="first-choice" name="first_choice" required>
+                            <option value="">Vyber hlavní volbu</option>
+                            {% for program in study_programs %}
+                                <option value="{{ program.id }}">{{ program.name }} ({{ program.code }}) · kapacita {{ program.capacity }}{% if program.description %} — {{ program.description }}{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label for="second-choice">2. volba oboru (nepovinná)</label>
+                        <select id="second-choice" name="second_choice">
+                            <option value="">Bez druhé volby</option>
+                            {% for program in study_programs %}
+                                <option value="{{ program.id }}">{{ program.name }} ({{ program.code }}) · kapacita {{ program.capacity }}{% if program.description %} — {{ program.description }}{% endif %}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                <p class="application-hint">Přihlášku odešli až po kontrole osobních údajů. Po odeslání už ji nelze upravovat; stav může následně změnit administrátor.</p>
+                <button class="button button-primary" type="submit">Odeslat přihlášku <span>→</span></button>
+            </form>
+        {% else %}
+            <div class="document-empty">
+                <strong>Obory zatím nejsou zveřejněny</strong>
+                <span>Jakmile administrátor přidá studijní obory, zobrazí se zde možnost podat přihlášku.</span>
+            </div>
+        {% endif %}
+    </section>
+
+    <section class="panel documents-panel">
+        <div class="panel-heading">
+            <div>
+                <span class="mini-label">04 / DOKUMENTY</span>
+                <h2>Nahrané přílohy</h2>
+                <p>Nahraj potřebné podklady k přihlášce a měj je přehledně na jednom místě.</p>
+            </div>
+            <div class="panel-icon icon-purple">PDF</div>
+        </div>
+
+        <form method="post" action="/prehled/dokumenty" enctype="multipart/form-data" class="document-upload-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="document-upload-field">
+                <label for="document-file">Vyber dokument</label>
+                <input id="document-file" name="file" type="file" accept=".pdf,.jpg,.jpeg,.png" required>
+                <small>Formáty PDF, JPG nebo PNG. Nejvýše {{ max_upload_size_mb }} MB na soubor a {{ max_files_per_user }} souborů celkem.</small>
+            </div>
+            <button class="button button-primary" type="submit">Nahrát dokument <span>↑</span></button>
+        </form>
+
+        <div class="document-list-heading">
+            <strong>MOJE SOUBORY</strong>
+            <span>{{ documents|length }} / {{ max_files_per_user }}</span>
+        </div>
+        {% if documents %}
+            <div class="document-list">
+                {% for document in documents %}
+                    <div class="document-row">
+                        <div class="document-file-icon">{{ document.original_filename.rsplit('.', 1)[-1]|upper }}</div>
+                        <div class="document-file-info">
+                            <strong>{{ document.original_filename }}</strong>
+                            <small>{{ "%.1f"|format(document.size_bytes / 1024) }} KB · {{ document.uploaded_at.strftime('%d.%m.%Y %H:%M') }}</small>
+                        </div>
+                        <a class="document-download" href="/dokumenty/{{ document.id }}">Stáhnout</a>
+                        <form method="post" action="/dokumenty/{{ document.id }}/smazat" class="document-delete-form">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                            <button type="submit" class="document-delete" aria-label="Smazat {{ document.original_filename }}">Smazat</button>
+                        </form>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="document-empty">
+                <strong>Zatím žádné dokumenty</strong>
+                <span>Nahrané soubory se zobrazí v tomto seznamu.</span>
+            </div>
+        {% endif %}
+    </section>
+
+    <div class="dashboard-note">
+        <span class="note-check">i</span>
+        <div><b>Bezpečný osobní prostor</b><p>Tvé údaje jsou dostupné pouze po přihlášení k uživatelskému účtu.</p></div>
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,151 @@
+# Přijímací řízení 2027
+
+Školní demonstrační informační systém vytvořený pomocí FastAPI, SQLAlchemy, Jinja2 a Alembicu. Projekt představuje ucelený model elektronické evidence uchazečů, přihlášek, přijímacích zkoušek a výsledků.
+
+> **Důležité:** Jde o školní demonstrační projekt. Pět oborů vložených migrací je pouze orientační ukázka, nikoli oficiální nabídka konkrétní školy. Bodovací hranice a automatické rozdělování míst jsou modelová pravidla vytvořená pro demonstraci databázového a aplikačního řešení. Nejde o implementaci oficiálních pravidel českého přijímacího řízení ani o systém určený pro skutečné rozhodování o přijetí bez úprav a právního/procesního ověření.
+
+## Funkce systému
+
+### Uchazeč
+
+- registrace a přihlášení s hesly hashovanými algoritmem Argon2;
+- osobní profil: jméno, příjmení a e-mail;
+- přehled demonstrační nabídky oborů a podání jedné přihlášky;
+- první a druhá preference oboru;
+- evidenční číslo přihlášky ve tvaru `PR27-00001`;
+- nahrávání, stahování a mazání vlastních dokumentů;
+- zobrazení stavu přihlášky, bodů, pořadí podle zvolených oborů a výsledku přijetí.
+
+### Administrátor
+
+- přehled registrovaných uchazečů, přihlášek a základních statistik;
+- zakládání, zveřejňování a skrývání oborů;
+- změna kapacity jednotlivých oborů;
+- zadávání a aktualizace bodů z českého jazyka, matematiky a školní části;
+- automatické vyhodnocení kapacit a přiřazení uchazečů k oborům podle bodů a pořadí preferencí;
+- výsledkové pořadníky pro každý obor;
+- ruční změna stavu a zpráva pro uchazeče;
+- export evidovaných přihlášek, bodů a výsledků do CSV vhodného pro Excel.
+
+## Ukázkové studijní obory
+
+Migrace `8d42c1a6f901` automaticky založí následující orientační nabídku, pokud v databázi odpovídající kódy ještě nejsou:
+
+| Kód | Ukázkový obor | Kapacita |
+|---|---|---:|
+| IT-27 | Informační technologie | 30 |
+| GD-27 | Grafický design | 24 |
+| MT-27 | Multimediální tvorba | 20 |
+| EP-27 | Ekonomika a podnikání | 26 |
+| EL-27 | Elektrotechnika | 22 |
+
+V administraci lze přidat další obory, měnit jejich kapacitu a nabídku zveřejnit nebo skrýt. Před prezentací je vhodné názvy a kapacity upravit podle zadání učitele nebo zvolené modelové školy.
+
+## Bodování a automatické vyhodnocení
+
+Každá obodovaná přihláška má jednu tabulkovou položku v `exam_results`:
+
+- český jazyk: 0–50 bodů;
+- matematika: 0–50 bodů;
+- školní část: 0–20 bodů;
+- celkem: 0–120 bodů.
+
+Celkový počet bodů se počítá aplikací jako součet tří uložených částí. Hodnoty se kontrolují ve formuláři i databázovými omezeními.
+
+Po stisknutí tlačítka **Vyhodnotit výsledky** systém:
+
+1. vezme pouze přihlášky, u kterých už byly zadány body;
+2. seřadí uchazeče podle celkového počtu bodů sestupně;
+3. při shodě rozhodne dřívější datum a čas podání, následně evidenční číslo;
+4. každému uchazeči přidělí nejvýše preferovaný obor, ve kterém je ještě volná kapacita;
+5. pokud je první volba plná, pokusí se o druhou volbu;
+6. pokud není místo ani v jedné zvoleném oboru, nastaví výsledek `Nepřijat/a`;
+7. neobodované přihlášky ponechá beze změny.
+
+Tento algoritmus je záměrně jednoduchý, deterministický a dobře předveditelný. Představuje modelové pravidlo školního projektu; skutečná přijímací pravidla mohou být výrazně odlišná.
+
+## Databázový model a vazby
+
+- `users` ↔ `applicant_profiles`: jeden účet má jeden osobní profil (1:1);
+- `users` → `uploaded_documents`: uživatel může mít více dokumentů (1:N);
+- `users` ↔ `admission_applications`: jeden účet může podat jednu přihlášku pro rok 2027 (1:1);
+- `admission_applications` → `application_choices`: přihláška obsahuje jednu nebo dvě volby s pořadím (1:N);
+- `study_programs` → `application_choices`: jeden obor může být zvolen v mnoha přihláškách (1:N);
+- `admission_applications` ↔ `exam_results`: jedna přihláška má nejvýše jeden bodový výsledek (1:1);
+- `admission_applications` → `study_programs` přes `admitted_program_id`: uložený obor, do kterého byl uchazeč přijat (N:1).
+
+Klíčová je spojovací tabulka `application_choices`, která uchovává pořadí preferencí. `exam_results` je oddělena od přihlášky, protože bodový výsledek je samostatná část přijímacího řízení. Databáze využívá cizí klíče, jedinečné hodnoty a kontrolní omezení pro rozsahy bodů, kapacity a pořadí voleb.
+
+## Nastavení prostředí
+
+1. Zkopíruj `.env.example` do `.env`.
+2. Vygeneruj vlastní tajný klíč:
+
+   ```powershell
+   .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(48))"
+   ```
+
+3. Vlož klíč do `SECRET_KEY` v `.env`. Musí mít alespoň 32 bajtů. Soubor `.env` nikam veřejně nenahrávej.
+
+Výchozí databáze je SQLite (`storage/app.db`). Projekt obsahuje také závislost `psycopg` pro PostgreSQL. Produkční nasazení vyžaduje nastavení databázové URL, HTTPS a skutečné domény v `ALLOWED_HOSTS`.
+
+## Aktualizace databáze
+
+Po rozbalení nové verze spusť z kořenové složky projektu:
+
+```powershell
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+Nová migrace `8d42c1a6f901` přidá bodovací tabulku, vazbu na přijatý obor a pět demonstračních oborů. Existující účty, profily, dokumenty a přihlášky zachová. Pokud už některý z ukázkových kódů oboru v databázi existuje, migrace jej znovu nevkládá.
+
+## Spuštění aplikace
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
+
+Aplikace bude dostupná na `http://127.0.0.1:8000`.
+
+## Vytvoření administrátorského účtu
+
+```powershell
+.\.venv\Scripts\python.exe -m app.cli create-admin
+```
+
+Administrátor se po přihlášení přesměruje přímo do `/admin`. Uchazeči se přesměrují do osobního přehledu `/prehled`.
+
+## Doporučený demonstrační postup
+
+1. Aktualizuj databázi příkazem `alembic upgrade head` a spusť aplikaci.
+2. Přihlas se jako administrátor. V administraci uvidíš pět ukázkových oborů a jejich kapacity.
+3. Vytvoř dva nebo tři testovací účty uchazečů. Pro každého doplň osobní údaje.
+4. Jako každý uchazeč podej přihlášku s první a případně druhou volbou. Účet uchazeče může mít jednu přihlášku.
+5. Jako administrátor otevři sekci **Přihlášky a bodování** a zadej body z českého jazyka, matematiky a školní části.
+6. Stiskni **Vyhodnotit výsledky**. Systém uchazeče seřadí a rozdělí do oborů podle volné kapacity a pořadí voleb.
+7. Otevři **Pořadí podle oborů** a prohlédni si výsledkové listiny.
+8. Přihlas se jako testovací uchazeč. V osobním přehledu uvidíš své body, pořadí a výsledek.
+9. V administraci vyzkoušej export CSV.
+
+## Dokumenty a zabezpečení
+
+Nahrané soubory se ukládají do `UPLOAD_DIR` (výchozí `storage/uploads`), nikoli do veřejné statické složky. Uchazeč má přístup pouze k vlastním dokumentům, administrátor ke všem dokumentům. Povolené formáty jsou PDF, JPG a PNG; výchozí limit činí 10 MB na soubor a 5 souborů na uchazeče.
+
+Formuláře používají CSRF tokeny, administrační funkce kontrolují roli uživatele a hesla jsou hashována pomocí Argon2. Při nasazení musí být adresář `UPLOAD_DIR` na trvalém úložišti. Při více instancích aplikace je potřeba společné úložiště souborů.
+
+## Testy
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+Testy pokrývají registraci, přihlášení, oprávnění, ochranu dokumentů, podání přihlášky, bodování, validaci bodů, přidělování míst, zobrazení výsledků uchazeči a CSV export.
+
+## Omezení školní demonstrační verze
+
+- systém nekomunikuje s oficiálními státními přijímacími systémy;
+- automatické vyhodnocení používá pouze popsaný modelový algoritmus;
+- nejsou zapojena skutečná pravidla konkrétní školy, zákonná kritéria, termíny, odvolání ani e-mailové notifikace;
+- pro reálné nasazení by bylo potřeba doplnit řízení přístupů komise, auditní log, zásady ochrany osobních údajů, zálohování a ověření souladu s příslušnými pravidly.
+
+Projekt je tak určen k výuce návrhu relační databáze a webové aplikace, k demonstraci vazeb mezi entitami a k předvedení základního pracovního toku přijímacího řízení.

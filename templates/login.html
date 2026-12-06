@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Přihlášení | Přijímací řízení 2027{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="auth-card">
+        <div class="auth-kicker"><span class="live-dot"></span> VÍTEJ ZPĚT</div>
+        <h1>Přihlášení.</h1>
+        <p class="auth-subtitle">Přihlas se ke svému osobnímu účtu.</p>
+
+        {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+        <form method="post" action="/prihlaseni" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="username">Uživatelské jméno</label>
+            <input id="username" name="username" type="text"
+                   autocomplete="username" required placeholder="Tvé uživatelské jméno">
+
+            <label for="password">Heslo</label>
+            <input id="password" name="password" type="password"
+                   autocomplete="current-password" required placeholder="Tvé heslo">
+
+            <button type="submit" class="button button-primary button-full">
+                Přihlásit se <span>→</span>
+            </button>
+        </form>
+
+        <div class="auth-switch">Ještě nemáš účet? <a href="/registrace">Zaregistruj se</a></div>
+    </div>
+    <div class="auth-side">
+        <div class="auth-side-mark">P<span>27</span></div>
+        <span class="mini-label">TVŮJ OSOBNÍ PROSTOR</span>
+        <h2>Pokračuj tam,<br><span>kde jsi skončil.</span></h2>
+        <p>Tvá přihláška a důležité informace přehledně dostupné na jednom místě.</p>
+        <div class="auth-side-foot">BEZPEČNÝ OSOBNÍ PORTÁL · 2027</div>
+    </div>
+</section>
+{% endblock %}

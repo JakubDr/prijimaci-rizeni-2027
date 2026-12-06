@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Registrace | Přijímací řízení 2027{% endblock %}
+
+{% block content %}
+<section class="auth-section">
+    <div class="auth-card">
+        <div class="auth-kicker"><span class="live-dot"></span> NOVÝ UŽIVATEL</div>
+        <h1>Vytvoř si účet.</h1>
+        <p class="auth-subtitle">Založ si přístup do portálu přijímacího řízení 2027.</p>
+
+        {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+        <form method="post" action="/registrace" class="auth-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="username">Uživatelské jméno</label>
+            <input id="username" name="username" type="text" minlength="3" maxlength="32"
+                   pattern="[a-zA-Z0-9_.-]+" autocomplete="username" required
+                   placeholder="např. jan.novak">
+            <span class="field-hint">3–32 znaků, bez mezer a diakritiky.</span>
+
+            <label for="password">Heslo</label>
+            <input id="password" name="password" type="password" minlength="8"
+                   maxlength="128" autocomplete="new-password" required
+                   placeholder="Vytvoř si bezpečné heslo">
+            <span class="field-hint">Použij alespoň 8 znaků.</span>
+
+            <button type="submit" class="button button-primary button-full">
+                Vytvořit účet <span>→</span>
+            </button>
+        </form>
+
+        <div class="auth-switch">Už máš účet? <a href="/prihlaseni">Přihlas se</a></div>
+    </div>
+    <div class="auth-side">
+        <div class="auth-side-mark">P<span>27</span></div>
+        <span class="mini-label">TVÁ CESTA ZAČÍNÁ ZDE</span>
+        <h2>Jeden účet.<br><span>Vše pod kontrolou.</span></h2>
+        <p>Spravuj své údaje a dokumenty v přehledném prostředí vytvořeném pro přijímací řízení.</p>
+        <div class="auth-side-foot">BEZPEČNÝ OSOBNÍ PORTÁL · 2027</div>
+    </div>
+</section>
+{% endblock %}

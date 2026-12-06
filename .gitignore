@@ -1,0 +1,26 @@
+# Python and virtual environments
+.venv/
+.tools/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local secrets and runtime data
+.env
+storage/
+*.db
+*.sqlite
+*.sqlite3
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Additional protection for environment files and SQLite runtime files
+.env.*
+!.env.example
+*.db-*

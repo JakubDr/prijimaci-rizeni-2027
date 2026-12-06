@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101a34">
+    <meta name="description" content="Informační systém pro přijímací řízení 2027.">
+    <title>{% block title %}Přijímací řízení 2027{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/app.css') }}">
+</head>
+<body>
+    <header class="site-header">
+        <div class="nav-shell">
+            <a class="brand" href="/">
+                <span class="brand-mark">P<span>27</span></span>
+                <span class="brand-copy">
+                    <strong>PŘIJÍMACÍ ŘÍZENÍ</strong>
+                    <small>INFORMAČNÍ PORTÁL · 2027</small>
+                </span>
+            </a>
+
+            <nav class="main-nav">
+                <a href="/">Úvod</a>
+                {% if user %}
+                    {% if user.role == 'admin' %}
+                        <a href="/admin">Administrace</a>
+                    {% else %}
+                        <a href="/prehled">Moje přihláška</a>
+                    {% endif %}
+                    <span class="nav-username">{{ user.username }}</span>
+                    <form action="/odhlaseni" method="post" class="nav-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <button class="nav-logout" type="submit">Odhlásit se</button>
+                    </form>
+                {% else %}
+                    <a href="/prihlaseni">Přihlášení</a>
+                    <a class="button button-small" href="/registrace">Vytvořit účet</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-inner">
+            <span>© 2027 · Přijímací řízení</span>
+            <span>Školní demonstrační projekt</span>
+        </div>
+    </footer>
+</body>
+</html>

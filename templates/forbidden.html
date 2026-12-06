@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Přístup odepřen{% endblock %}
+{% block content %}
+<section class="container dashboard-section">
+    <div class="panel forbidden-panel">
+        <div class="feature-icon icon-purple">403</div>
+        <h1>Přístup odepřen.</h1>
+        <p>Pro zobrazení této stránky nemáš dostatečná oprávnění.</p>
+        <a class="button button-primary" href="/prehled">Zpět do přehledu →</a>
+    </div>
+</section>
+{% endblock %}
