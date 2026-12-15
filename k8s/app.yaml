@@ -24,7 +24,7 @@ metadata:
 data:
   APP_ENV: "production"
   # Skutečná doména musí odpovídat Ingress níže (podmínka ověření nastavení aplikace).
-  ALLOWED_HOSTS: "prijimaci.example.edu"
+  ALLOWED_HOSTS: "prijimaci-rizeni-2027.kube.sspu-opava.cz"
   TRUST_PROXY_HEADERS: "true"
   UPLOAD_DIR: "/data/uploads"
   DATABASE_URL: "sqlite:////data/app.db"
@@ -83,12 +83,18 @@ spec:
             httpGet:
               path: /readyz
               port: http
+              httpHeaders:
+                - name: Host
+                  value: prijimaci-rizeni-2027.kube.sspu-opava.cz
             initialDelaySeconds: 5
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /healthz
               port: http
+              httpHeaders:
+                - name: Host
+                  value: prijimaci-rizeni-2027.kube.sspu-opava.cz
             initialDelaySeconds: 15
             periodSeconds: 20
           resources:
@@ -143,10 +149,10 @@ spec:
   ingressClassName: nginx
   tls:
     - hosts:
-        - prijimaci.example.edu
+        - prijimaci-rizeni-2027.kube.sspu-opava.cz
       secretName: prijimaci-tls
   rules:
-    - host: prijimaci.example.edu
+    - host: prijimaci-rizeni-2027.kube.sspu-opava.cz
       http:
         paths:
           - path: /
