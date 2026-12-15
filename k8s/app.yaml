@@ -1,0 +1,158 @@
+# Aplikace Přijímací řízení 2027 – Kubernetes
+# Souhrn: PVC pro data (SQLite + nahráné dokumenty), Deployment s init kontejnerem
+# pro migrace, Service a Ingress. Repliky jsou záměrně 1 kvůli SQLite (RWO PVC).
+# Pro více replik přepni DATABASE_URL na Postgres a navyš počet replik.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prijimaci-data
+  labels:
+    app: prijimaci-rizeni
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prijimaci-config
+  labels:
+    app: prijimaci-rizeni
+data:
+  APP_ENV: "production"
+  # Skutečná doména musí odpovídat Ingress níže (podmínka ověření nastavení aplikace).
+  ALLOWED_HOSTS: "prijimaci.example.edu"
+  TRUST_PROXY_HEADERS: "true"
+  UPLOAD_DIR: "/data/uploads"
+  DATABASE_URL: "sqlite:////data/app.db"
+  PASSWORD_MIN_LENGTH: "8"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prijimaci-rizeni
+  labels:
+    app: prijimaci-rizeni
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: prijimaci-rizeni
+  template:
+    metadata:
+      labels:
+        app: prijimaci-rizeni
+    spec:
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+      initContainers:
+        - name: migrations
+          image: ghcr.io/JakubDr/prijimaci-rizeni-2027:latest
+          command: ["alembic", "upgrade", "head"]
+          envFrom:
+            - configMapRef:
+                name: prijimaci-config
+            - secretRef:
+                name: prijimaci-secrets
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      containers:
+        - name: app
+          image: ghcr.io/JakubDr/prijimaci-rizeni-2027:latest
+          ports:
+            - containerPort: 8000
+              name: http
+          envFrom:
+            - configMapRef:
+                name: prijimaci-config
+            - secretRef:
+                name: prijimaci-secrets
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: prijimaci-data
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prijimaci-rizeni
+  labels:
+    app: prijimaci-rizeni
+spec:
+  type: ClusterIP
+  selector:
+    app: prijimaci-rizeni
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prijimaci-rizeni
+  labels:
+    app: prijimaci-rizeni
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: 12m
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - prijimaci.example.edu
+      secretName: prijimaci-tls
+  rules:
+    - host: prijimaci.example.edu
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prijimaci-rizeni
+                port:
+                  name: http
