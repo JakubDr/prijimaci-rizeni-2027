@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Hromadný import bodů | Administrace{% endblock %}
+
+{% block content %}
+<section class="container dashboard-section">
+    <a class="admin-back-link" href="/admin">← Zpět na administraci</a>
+    <div class="dashboard-heading">
+        <div>
+            <span class="mini-label">HROMADNÉ ZADÁNÍ · BODY</span>
+            <h1>Import bodů z CSV<span>.</span></h1>
+            <p>Vlož text CSV s hlavičkou <code>application_number,czech,math,school</code>. Oddělovač může být čárka nebo středník.</p>
+        </div>
+    </div>
+
+    {% if error %}<div class="alert alert-error">{{ error }}</div>{% endif %}
+
+    <div class="panel admin-table-panel">
+        <form method="post" action="/admin/prihlasky/body-import" class="import-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <label for="csv-text">Obsah CSV</label>
+            <textarea id="csv-text" name="csv_text" required placeholder="application_number,czech,math,school&#10;PR27-XXXXXXXXXX,42,38,15">{{ csv_text or "" }}</textarea>
+            <button class="button button-primary" type="submit">Zadat body z CSV <span>↑</span></button>
+        </form>
+    </div>
+</section>
+{% endblock %}

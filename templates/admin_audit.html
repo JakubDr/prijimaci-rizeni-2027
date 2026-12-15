@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Audit log | Administrace{% endblock %}
+
+{% block content %}
+<section class="container dashboard-section">
+    <a class="admin-back-link" href="/admin">← Zpět na administraci</a>
+    <div class="dashboard-heading">
+        <div>
+            <span class="mini-label">BEZPEČNOST · STOPA</span>
+            <h1>Audit log<span>.</span></h1>
+            <p>Zápisů se dá jen přidávat. Posledních 200 událostí je zde, kompletní historie zůstává v databázi.</p>
+        </div>
+    </div>
+
+    <div class="panel admin-table-panel">
+        <div class="admin-table-wrap">
+            <table class="audit-table">
+                <thead><tr><th>#</th><th>AKCE</th><th>AKTÉR</th><th>ENTITA</th><th>DETAIL</th><th>IP</th></tr></thead>
+                <tbody>
+                {% for event in events %}
+                <tr>
+                    <td>{{ event.id }}</td>
+                    <td><b>{{ event.action }}</b><br><small>{{ event.created_at.strftime('%d.%m.%Y %H:%M') if event.created_at }}</small></td>
+                    <td>{{ event.actor_username }}</td>
+                    <td>{{ event.entity }}{% if event.entity_id %} #{{ event.entity_id }}{% endif %}</td>
+                    <td class="audit-detail">{{ event.detail or "" }}</td>
+                    <td>{{ event.ip_address or "—" }}</td>
+                </tr>
+                {% else %}<tr><td colspan="6" class="admin-empty">Zatím nebyly zapsány žádné události.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+{% endblock %}

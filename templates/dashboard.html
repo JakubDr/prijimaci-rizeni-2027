@@ -136,13 +136,13 @@
             {% endif %}
             {% if application.exam_result %}
                 <div class="exam-result-panel">
-                    <div class="exam-result-heading"><div><span class="mini-label">VÝSLEDEK PŘIJÍMACÍ ZKOUŠKY</span><strong> {{ application.exam_result.total_points }} / 120 bodů</strong></div>
+                    <div class="exam-result-heading"><div><span class="mini-label">VÝSLEDEK PŘIJÍMACÍ ZKOUŠKY</span><strong> {{ application.exam_result.total_points }} / {{ scoring.max_total | round | int }} bodů</strong></div>
                         {% if application.admitted_program %}<span class="program-active">Přijat/a</span>{% elif application.status == 'Nepřijat/a' %}<span class="program-inactive">Nepřijat/a</span>{% else %}<span class="program-inactive">Výsledek se vyhodnocuje</span>{% endif %}
                     </div>
                     <div class="exam-score-grid">
-                        <div><small>Český jazyk</small><b>{{ application.exam_result.czech_points }} / 50</b></div>
-                        <div><small>Matematika</small><b>{{ application.exam_result.math_points }} / 50</b></div>
-                        <div><small>Školní část</small><b>{{ application.exam_result.school_points }} / 20</b></div>
+                        <div><small>Český jazyk</small><b>{{ application.exam_result.czech_points }} / {{ scoring.czech_max }}</b></div>
+                        <div><small>Matematika</small><b>{{ application.exam_result.math_points }} / {{ scoring.math_max }}</b></div>
+                        <div><small>Školní část</small><b>{{ application.exam_result.school_points }} / {{ scoring.school_max }}</b></div>
                     </div>
                     {% if application.admitted_program %}
                         <p class="admission-outcome">Byl/a jsi přijat/a do oboru <strong>{{ application.admitted_program.name }}</strong>.</p>
@@ -196,6 +196,70 @@
         {% endif %}
     </section>
 
+    <section class="panel inbox-panel">
+        <div class="panel-heading">
+            <div>
+                <span class="mini-label">04 / ZPRÁVY A ODVOLÁNÍ</span>
+                <h2>Schránka a přezkum rozhodnutí</h2>
+                <p>Zprávy od komise a žádosti o přezkum najdeš na jednom místě.</p>
+            </div>
+            <div class="panel-icon icon-purple">✉</div>
+        </div>
+
+        <div class="inbox-grid">
+            <div class="inbox-column">
+                <strong class="inbox-heading">ZPRÁVY OD KOMISE</strong>
+                {% if notifications %}
+                    <ul class="notification-list">
+                        {% for notification in notifications %}
+                            <li class="notification-row {% if notification.read_at %}notification-read{% endif %}">
+                                <div>
+                                    <b>{{ notification.title }}</b>
+                                    <small>{{ notification.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+                                    <p>{{ notification.body }}</p>
+                                </div>
+                                {% if not notification.read_at %}
+                                    <a class="button button-secondary" href="/prehled/zpravy/{{ notification.id }}/precteno">Označit jako přečtené</a>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <div class="document-empty"><strong>Žádné zprávy</strong><span>Komise ti zatím nic nenapsala.</span></div>
+                {% endif %}
+            </div>
+
+            <div class="inbox-column">
+                <strong class="inbox-heading">ŽÁDOSTI O PŘEZKUM</strong>
+                {% if appeals %}
+                    <ul class="appeal-list">
+                        {% for appeal in appeals %}
+                            <li class="appeal-row">
+                                <div>
+                                    <b>{{ appeal.application.application_number }} · {{ appeal.status }}</b>
+                                    <small>{{ appeal.created_at.strftime('%d.%m.%Y %H:%M') }}</small>
+                                    <p>{{ appeal.reason }}</p>
+                                    {% if appeal.decision %}<p class="appeal-decision"><b>Rozhodnutí komise:</b> {{ appeal.decision }}</p>{% endif %}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+                {% if application and application.submitted_at and application.status in ['Přijat/a', 'Nepřijat/a'] %}
+                    <form method="post" action="/prehled/odvolani" class="appeal-form">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="application_id" value="{{ application.id }}">
+                        <label for="appeal-reason">Odůvodnění žádosti o přezkum (10–2000 znaků)</label>
+                        <textarea id="appeal-reason" name="reason" minlength="10" maxlength="2000" rows="3" required></textarea>
+                        <button class="button button-primary" type="submit">Odeslat žádost o přezkum</button>
+                    </form>
+                {% elif not appeals %}
+                    <div class="document-empty"><strong>Zatím žádné žádosti</strong><span>O přezkum lze požádat po vyhlášení výsledků.</span></div>
+                {% endif %}
+            </div>
+        </div>
+    </section>
+
     <section class="panel documents-panel">
         <div class="panel-heading">
             <div>
@@ -243,6 +307,32 @@
                 <span>Nahrané soubory se zobrazí v tomto seznamu.</span>
             </div>
         {% endif %}
+    </section>
+
+    <section class="panel password-panel">
+        <div class="panel-heading">
+            <div>
+                <span class="mini-label">05 / BEZPEČÍ</span>
+                <h2>Změna hesla</h2>
+                <p>Nové heslo musí mít alespoň 8 znaků a obsahovat alespoň jednu číslici.</p>
+            </div>
+            <div class="panel-icon icon-purple">🔒</div>
+        </div>
+
+        <form method="post" action="/prehled/heslo" class="password-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div class="form-two-columns">
+                <div>
+                    <label for="current-password">Současné heslo</label>
+                    <input id="current-password" name="current_password" type="password" autocomplete="current-password" required>
+                </div>
+                <div>
+                    <label for="new-password">Nové heslo</label>
+                    <input id="new-password" name="new_password" type="password" autocomplete="new-password" required>
+                </div>
+            </div>
+            <button class="button button-primary" type="submit">Změnit heslo</button>
+        </form>
     </section>
 
     <div class="dashboard-note">

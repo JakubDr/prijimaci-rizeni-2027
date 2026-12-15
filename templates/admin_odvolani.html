@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Žádosti o přezkum | Administrace{% endblock %}
+
+{% block content %}
+<section class="container dashboard-section">
+    <a class="admin-back-link" href="/admin">← Zpět na administraci</a>
+    <div class="dashboard-heading">
+        <div>
+            <span class="mini-label">KOMISE · PŘEZKUM</span>
+            <h1>Žádosti o přezkum<span>.</span></h1>
+            <p>Uchazeč může požádat o přezkum po vyhlášení výsledku. Po vyřízení se uchazeči pošle zpráva do schránky.</p>
+        </div>
+    </div>
+
+    {% if request.query_params.get("chyba") == "kratsky_rozhodnuti" %}<div class="alert alert-error">Rozhodnutí komise musí mít alespoň 10 znaků.</div>{% endif %}
+    {% if request.query_params.get("stav") == "vyřízeno" %}<div class="alert alert-success">Odvolání bylo vyřízeno a uchazeč byl vyrozuměn.</div>{% endif %}
+
+    <div class="panel admin-table-panel">
+        {% for appeal in appeals %}
+        <div class="appeal-row {% if appeal.status == 'Vyřízená' %}notification-read{% endif %}">
+            <div>
+                <b>{{ appeal.application.application_number }} · {{ appeal.user.username }}{% if appeal.user.profile %} ({{ appeal.user.profile.first_name }} {{ appeal.user.profile.last_name }}){% endif %} · {{ appeal.status }}</b>
+                <small>Podáno {{ appeal.created_at.strftime('%d.%m.%Y %H:%M') }}{% if appeal.resolved_at %} · Vyřízeno {{ appeal.resolved_at.strftime('%d.%m.%Y %H:%M') }}{% endif %}</small>
+                <p>{{ appeal.reason }}</p>
+                {% if appeal.decision %}<p class="appeal-decision"><b>Rozhodnutí:</b> {{ appeal.decision }}</p>{% endif %}
+            </div>
+            {% if appeal.status == 'Otevřená' %}
+            <form method="post" action="/admin/odvolani/{{ appeal.id }}/vyridit" class="appeal-form" style="border-top: none; margin-top: 0; padding-top: 0;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="decision-{{ appeal.id }}">Rozhodnutí komise (min. 10 znaků)</label>
+                <textarea id="decision-{{ appeal.id }}" name="decision" minlength="10" maxlength="2000" rows="3" required placeholder="Např. Přezkum proběhl, hodnocení potvrzeno."></textarea>
+                <button class="button button-primary" type="submit">Vyřídit žádost</button>
+            </form>
+            {% endif %}
+        </div>
+        {% else %}
+        <div class="document-empty"><strong>Zatím žádné žádosti o přezkum</strong><span>Žádosti se objeví po vyhlášení výsledků uchazečům.</span></div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

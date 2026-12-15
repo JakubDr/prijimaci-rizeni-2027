@@ -1,6 +1,8 @@
+import logging
 import re
 from contextlib import asynccontextmanager
-from secrets import compare_digest
+from datetime import UTC, datetime
+from uuid import uuid4
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
@@ -14,18 +16,30 @@ from starlette.middleware.sessions import SessionMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.admin import router as admin_router
+from app.api import router as api_router
+from app.audit import record_audit
 from app.config import settings
 from app.database import get_db
+from app.deps import check_csrf, client_ip, get_user
 from app.models import (
     AdmissionApplication,
+    Appeal,
     ApplicantProfile,
     ApplicationChoice,
+    Notification,
     StudyProgram,
     UploadedDocument,
     User,
 )
 from app.paths import STATIC_DIR, TEMPLATES_DIR
-from app.security import create_csrf_token, hash_password, verify_password
+from app.security import (
+    create_csrf_token,
+    generate_application_number,
+    hash_password,
+    password_violations,
+    verify_password,
+    verify_password_or_dummy,
+)
 from app.services.admissions import rank_applications_for_program
 from app.services.documents import (
     DocumentUploadError,
@@ -33,6 +47,8 @@ from app.services.documents import (
     resolve_document_path,
     store_uploaded_document,
 )
+from app.services.scoring import load_scoring_settings
+from app.services.throttle import blocked_until, note_attempt, uploads_exceeded
 
 
 @asynccontextmanager
@@ -54,6 +70,7 @@ app = FastAPI(
 )
 
 app.include_router(admin_router)
+app.include_router(api_router)
 
 app.add_middleware(
     TrustedHostMiddleware,
@@ -103,6 +120,37 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+logger = logging.getLogger("prijimaci.http")
+
+
+@app.middleware("http")
+async def request_context(request: Request, call_next):
+    """Prida pozadavkum ID a zapise je do logu i do odpovedi."""
+    request_id = uuid4().hex[:12]
+    request.state.request_id = request_id
+    started = datetime.now(UTC)
+
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("pozadavek selhal id=%s path=%s", request_id, request.url.path)
+        raise
+
+    elapsed_ms = (datetime.now(UTC) - started).total_seconds() * 1000
+    logger.info(
+        'id=%s %s %s -> %s v %.1f ms ip=%s',
+        request_id,
+        request.method,
+        request.url.path,
+        response.status_code,
+        elapsed_ms,
+        client_ip(request),
+    )
+
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
@@ -116,16 +164,6 @@ def get_csrf_token(request: Request) -> str:
         request.session["csrf_token"] = token
 
     return token
-
-
-def check_csrf(request: Request, submitted_token: str) -> None:
-    expected = request.session.get("csrf_token", "")
-
-    if not expected or not compare_digest(expected, submitted_token):
-        raise HTTPException(
-            status_code=403,
-            detail="Neplatný bezpečnostní token.",
-        )
 
 
 def render_page(
@@ -152,15 +190,8 @@ def render_page(
 
 
 def get_current_user(request: Request, db: Session) -> User | None:
-    user_id = request.session.get("user_id")
-
-    if user_id is None:
-        return None
-
-    try:
-        return db.get(User, int(user_id))
-    except (ValueError, TypeError):
-        return None
+    """Pouziva deps.get_user, ktere navic ukonci neinnou session."""
+    return get_user(request, db)
 
 
 @app.get("/healthz")
@@ -224,12 +255,14 @@ def register(
             error="Uživatelské jméno musí mít 3–32 znaků a obsahovat pouze písmena, čísla, tečku, pomlčku nebo podtržítko.",
         )
 
-    if len(password) < 8 or len(password) > 128:
+    violations = password_violations(password)
+
+    if violations:
         return render_page(
             request,
             "register.html",
             400,
-            error="Heslo musí mít alespoň 8 a maximálně 128 znaků.",
+            error=" ".join(violations),
         )
 
     existing = db.scalar(select(User).where(User.username == username))
@@ -262,6 +295,16 @@ def register(
             error="Registrace se nezdařila. Zkus jiné uživatelské jméno.",
         )
 
+    record_audit(
+        db,
+        actor=user,
+        action="registrace",
+        entity="user",
+        entity_id=user.id,
+        ip_address=client_ip(request),
+    )
+    db.commit()
+
     # Po přihlášení se vytvoří nová session a nový CSRF token.
     request.session.clear()
     request.session["user_id"] = user.id
@@ -291,15 +334,73 @@ def login(
     check_csrf(request, csrf_token)
 
     username = username.strip().lower()
+    ip_address = client_ip(request)
+
+    blocked = blocked_until(db, username=username, ip_address=ip_address)
+    now = datetime.now(UTC)
+
+    if blocked is not None and blocked > now:
+        remaining = int((blocked - now).total_seconds() // 60) + 1
+        return render_page(
+            request,
+            "login.html",
+            429,
+            error=f"Příliš mnoho neúspěšných pokusů. Zkus to znovu za {remaining} minut.",
+        )
+
     user = db.scalar(select(User).where(User.username == username))
 
-    if not user or not verify_password(password, user.password_hash):
+    if user is None:
+        # Overeni proti dummy hashi utrati stejny cas jako u existujiciho
+        # účtu, aby délka odezvy prozrazovala ktera jmena evidence obsahuje.
+        verify_password_or_dummy(password)
+        note_attempt(db, username=username, ip_address=ip_address, success=False)
+        record_audit(
+            db,
+            actor=None,
+            action="prihlaseni_neuspesne",
+            entity="user",
+            detail={"username": username},
+            ip_address=ip_address,
+        )
+        db.commit()
+
         return render_page(
             request,
             "login.html",
             401,
             error="Nesprávné uživatelské jméno nebo heslo.",
         )
+
+    if not verify_password(password, user.password_hash):
+        note_attempt(db, username=username, ip_address=ip_address, success=False)
+        record_audit(
+            db,
+            actor=user,
+            action="prihlaseni_neuspesne",
+            entity="user",
+            entity_id=user.id,
+            ip_address=ip_address,
+        )
+        db.commit()
+
+        return render_page(
+            request,
+            "login.html",
+            401,
+            error="Nesprávné uživatelské jméno nebo heslo.",
+        )
+
+    note_attempt(db, username=username, ip_address=ip_address, success=True)
+    record_audit(
+        db,
+        actor=user,
+        action="prihlaseni_uspesne",
+        entity="user",
+        entity_id=user.id,
+        ip_address=ip_address,
+    )
+    db.commit()
 
     request.session.clear()
     request.session["user_id"] = user.id
@@ -313,8 +414,23 @@ def login(
 def logout(
     request: Request,
     csrf_token: str = Form(...),
+    db: Session = Depends(get_db),
 ):
     check_csrf(request, csrf_token)
+
+    user = get_current_user(request, db)
+
+    if user is not None:
+        record_audit(
+            db,
+            actor=user,
+            action="odhlaseni",
+            entity="user",
+            entity_id=user.id,
+            ip_address=client_ip(request),
+        )
+        db.commit()
+
     request.session.clear()
 
     return RedirectResponse("/", status_code=303)
@@ -380,6 +496,24 @@ def get_application_choice_rankings(
     return rankings
 
 
+def get_user_notifications(db: Session, user_id: int) -> list[Notification]:
+    return db.scalars(
+        select(Notification)
+        .where(Notification.user_id == user_id)
+        .order_by(Notification.created_at.desc(), Notification.id.desc())
+        .limit(10)
+    ).all()
+
+
+def get_user_appeals(db: Session, user_id: int) -> list[Appeal]:
+    return db.scalars(
+        select(Appeal)
+        .where(Appeal.user_id == user_id)
+        .order_by(Appeal.created_at.desc(), Appeal.id.desc())
+        .limit(5)
+    ).all()
+
+
 def dashboard_render(
     request: Request,
     db: Session,
@@ -400,6 +534,9 @@ def dashboard_render(
         application=application,
         choice_rankings=get_application_choice_rankings(db, application),
         study_programs=get_active_programs(db),
+        notifications=get_user_notifications(db, user.id),
+        appeals=get_user_appeals(db, user.id),
+        scoring=load_scoring_settings(db),
         error=error,
         message=message,
     )
@@ -412,6 +549,9 @@ def dashboard_message(request: Request) -> str | None:
         "smazano": "Dokument byl odstraněn.",
         "prihlaska_odeslana": "Přihláška byla úspěšně odeslána.",
         "stav_aktualizovan": "Stav přihlášky byl aktualizován.",
+        "heslo_zmeneno": "Heslo bylo změněno.",
+        "odvolani_odeslano": "Žádost o přezkum byla odeslána komisi.",
+        "zprava_precta": "Zpráva byla označena jako přečtená.",
     }
     action = request.query_params.get("stav")
     if request.query_params.get("ulozeno") == "1":
@@ -479,7 +619,7 @@ def submit_application(
 
     application = AdmissionApplication(
         user_id=user.id,
-        application_number=f"PR27-{user.id:05d}",
+        application_number=generate_application_number(),
         school_year=2027,
         status="Podaná",
     )
@@ -513,6 +653,25 @@ def upload_document(
 
     if not user:
         return RedirectResponse("/prihlaseni", status_code=303)
+
+    if uploads_exceeded(db, user_id=user.id):
+        return render_page(
+            request,
+            "dashboard.html",
+            429,
+            user=user,
+            profile=user.profile,
+            documents=get_user_documents(db, user.id),
+            application=get_user_application(db, user.id),
+            study_programs=get_active_programs(db),
+            notifications=get_user_notifications(db, user.id),
+            appeals=get_user_appeals(db, user.id),
+            scoring=load_scoring_settings(db),
+            error=(
+                f"Nahrál jsi příliš mnoho souborů za poslední hodinu. "
+                f"Limit je {settings.uploads_per_hour} nahrání."
+            ),
+        )
 
     document_count = db.scalar(
         select(func.count(UploadedDocument.id)).where(UploadedDocument.user_id == user.id)
@@ -575,6 +734,17 @@ def upload_document(
             error="Dokument se nepodařilo uložit do evidence. Zkus to znovu.",
         )
 
+    record_audit(
+        db,
+        actor=user,
+        action="dokument_nahrat",
+        entity="uploaded_document",
+        entity_id=document.id,
+        detail={"filename": document.original_filename, "size_bytes": document.size_bytes},
+        ip_address=client_ip(request),
+    )
+    db.commit()
+
     return RedirectResponse("/prehled?stav=nahrano", status_code=303)
 
 
@@ -625,6 +795,8 @@ def delete_document(
         raise HTTPException(status_code=404, detail="Dokument nebyl nalezen.")
 
     stored_filename = document.stored_filename
+    original_filename = document.original_filename
+    deleted_document_id = document.id
     db.delete(document)
     try:
         db.commit()
@@ -636,6 +808,17 @@ def delete_document(
         ) from None
 
     remove_stored_document(settings.upload_dir, stored_filename)
+    record_audit(
+        db,
+        actor=user,
+        action="dokument_smazan",
+        entity="uploaded_document",
+        entity_id=deleted_document_id,
+        detail={"filename": original_filename},
+        ip_address=client_ip(request),
+    )
+    db.commit()
+
     destination = "/admin?dokument=smazano" if user.role == "admin" else "/prehled?stav=smazano"
     return RedirectResponse(destination, status_code=303)
 
@@ -747,7 +930,171 @@ def save_profile(
             error="Údaje se nepodařilo uložit. Zkus to znovu.",
         )
 
+    record_audit(
+        db,
+        actor=user,
+        action="profil_ulozen",
+        entity="user",
+        entity_id=user.id,
+        ip_address=client_ip(request),
+    )
+    db.commit()
+
     return RedirectResponse("/prehled?ulozeno=1", status_code=303)
+
+
+@app.post("/prehled/odvolani", response_class=HTMLResponse)
+def submit_appeal(
+    request: Request,
+    application_id: int = Form(...),
+    reason: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    check_csrf(request, csrf_token)
+
+    user = get_current_user(request, db)
+
+    if not user:
+        return RedirectResponse("/prihlaseni", status_code=303)
+
+    application = db.get(AdmissionApplication, application_id)
+
+    if application is None or application.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Přihláška nebyla nalezena.")
+
+    if application.submitted_at is None:
+        return dashboard_render(
+            request,
+            db,
+            user,
+            status_code=400,
+            error="O přezkum lze požádat až po odeslání přihlášky.",
+        )
+
+    if application.status not in {"Přijat/a", "Nepřijat/a"}:
+        return dashboard_render(
+            request,
+            db,
+            user,
+            status_code=400,
+            error="O přezkum lze požádat až po vyhodnocení výsledku přijímacího řízení.",
+        )
+
+    text = reason.strip()
+
+    if len(text) < 10:
+        return dashboard_render(
+            request,
+            db,
+            user,
+            status_code=400,
+            error="Odůvodnění musí mít alespoň 10 znaků.",
+        )
+
+    if len(text) > 2000:
+        return dashboard_render(
+            request,
+            db,
+            user,
+            status_code=400,
+            error="Odůvodnění může mít nejvýše 2000 znaků.",
+        )
+
+    existing = db.scalar(
+        select(Appeal).where(
+            Appeal.application_id == application.id,
+            Appeal.status == "Otevřená",
+        )
+    )
+
+    if existing:
+        return dashboard_render(
+            request,
+            db,
+            user,
+            status_code=400,
+            error="O přezkum této přihlášky už probíhá.",
+        )
+
+    db.add(Appeal(application_id=application.id, user_id=user.id, reason=text))
+    record_audit(
+        db,
+        actor=user,
+        action="odvolani_podano",
+        entity="appeal",
+        ip_address=client_ip(request),
+    )
+    db.commit()
+    return RedirectResponse("/prehled?stav=odvolani_odeslano", status_code=303)
+
+
+@app.get("/prehled/zpravy/{notification_id}/precteno", response_class=HTMLResponse)
+def mark_notification_read(
+    request: Request,
+    notification_id: int,
+    db: Session = Depends(get_db),
+):
+    user = get_current_user(request, db)
+
+    if not user:
+        return RedirectResponse("/prihlaseni", status_code=303)
+
+    notification = db.get(Notification, notification_id)
+
+    if notification is not None and notification.user_id == user.id and notification.read_at is None:
+        notification.read_at = datetime.now(UTC)
+        db.commit()
+
+    return RedirectResponse("/prehled?stav=zprava_precta", status_code=303)
+
+
+@app.post("/prehled/heslo", response_class=HTMLResponse)
+def change_password(
+    request: Request,
+    current_password: str = Form(...),
+    new_password: str = Form(...),
+    csrf_token: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    check_csrf(request, csrf_token)
+
+    user = get_current_user(request, db)
+
+    if not user:
+        return RedirectResponse("/prihlaseni", status_code=303)
+
+    if not verify_password(current_password, user.password_hash):
+        return dashboard_render(
+            request,
+            db,
+            user,
+            status_code=400,
+            error="Zadané aktuální heslo není správné.",
+        )
+
+    violations = password_violations(new_password)
+
+    if violations:
+        return dashboard_render(
+            request,
+            db,
+            user,
+            status_code=400,
+            error=violations[0],
+        )
+
+    user.password_hash = hash_password(new_password)
+    record_audit(
+        db,
+        actor=user,
+        action="heslo_zmeneno",
+        entity="user",
+        entity_id=user.id,
+        ip_address=client_ip(request),
+    )
+    db.commit()
+    return RedirectResponse("/prehled?stav=heslo_zmeneno", status_code=303)
 
 
 @app.get("/api/info")
