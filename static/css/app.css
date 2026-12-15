@@ -495,3 +495,65 @@ button, input { font: inherit; }
     .admin-program-row { align-items: flex-start; }
     .capacity-form { flex-wrap: wrap; }
 }
+
+/* INBOX, APPEALS, PASSWORD, SCORING, AUDIT, TOKENS */
+.admin-subnav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.admin-subnav a { padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.admin-subnav a:hover { border-color: #cddcff; background: #f4f8ff; color: var(--blue-dark); }
+.inbox-panel { margin-top: 20px; }
+.inbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.inbox-heading { display: block; margin-bottom: 10px; color: var(--ink); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.notification-list, .appeal-list { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.notification-row, .appeal-row { display: flex; justify-content: space-between; gap: 12px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.notification-row > div, .appeal-row > div { display: grid; gap: 5px; min-width: 0; }
+.notification-row b, .appeal-row b { font-size: 11px; }
+.notification-row small, .appeal-row small { color: var(--muted); font-size: 9px; }
+.notification-row p, .appeal-row p { margin: 0; color: #46536b; font-size: 10px; line-height: 1.6; overflow-wrap: anywhere; }
+.notification-read { opacity: .6; }
+.appeal-decision { padding: 8px 10px; border-radius: 8px; background: #eef3ff; color: var(--ink); }
+.appeal-form { display: grid; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+.appeal-form label { display: block; color: #303d59; font-size: 11px; font-weight: 750; }
+.appeal-form textarea { width: 100%; min-height: 74px; padding: 9px 12px; border: 1px solid #e1e6f0; border-radius: 9px; color: var(--ink); background: #fbfcfe; font: inherit; font-size: 11px; }
+.appeal-form textarea:focus { outline: none; border-color: #7092eb; box-shadow: 0 0 0 3px rgba(84,127,231,.12); background: white; }
+.appeal-form .button { justify-self: start; }
+.password-panel { margin-top: 20px; }
+.password-form .form-two-columns { margin-top: 18px; }
+.password-form label { display: block; margin: 0 0 8px; color: #303d59; font-size: 11px; font-weight: 750; }
+.password-form input { width: 100%; min-height: 43px; padding: 9px 12px; border: 1px solid #e1e6f0; border-radius: 9px; color: var(--ink); background: #fbfcfe; font: inherit; font-size: 11px; }
+.password-form input:focus { outline: none; border-color: #7092eb; box-shadow: 0 0 0 3px rgba(84,127,231,.12); background: white; }
+.password-form .button { margin-top: 18px; }
+.settings-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+.settings-form label { display: block; margin-bottom: 8px; color: #303d59; font-size: 11px; font-weight: 750; }
+.settings-form input, .settings-form select { width: 100%; min-height: 43px; padding: 9px 12px; border: 1px solid #e1e6f0; border-radius: 9px; color: var(--ink); background: #fbfcfe; font: inherit; font-size: 11px; }
+.settings-form input:focus, .settings-form select:focus { outline: none; border-color: #7092eb; box-shadow: 0 0 0 3px rgba(84,127,231,.12); background: white; }
+.settings-form button { grid-column: 1 / -1; min-height: 43px; }
+.import-form { display: grid; gap: 12px; margin-top: 22px; }
+.import-form label { color: #303d59; font-size: 11px; font-weight: 750; }
+.import-form textarea { width: 100%; min-height: 180px; padding: 12px; border: 1px solid #e1e6f0; border-radius: 9px; color: var(--ink); background: #fbfcfe; font-family: ui-monospace, monospace; font-size: 11px; }
+.import-form textarea:focus { outline: none; border-color: #7092eb; box-shadow: 0 0 0 3px rgba(84,127,231,.12); background: white; }
+.audit-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+.audit-table th { padding: 9px 8px; color: var(--muted); font-size: 9px; letter-spacing: .06em; text-align: left; text-transform: uppercase; border-bottom: 1px solid var(--line); }
+.audit-table td { padding: 9px 8px; color: #46536b; border-bottom: 1px solid var(--line); vertical-align: top; overflow-wrap: anywhere; }
+.audit-table td b { color: var(--ink); }
+.audit-detail { color: var(--muted); font-family: ui-monospace, monospace; font-size: 9px; }
+.token-list { display: grid; gap: 10px; margin-top: 22px; }
+.token-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.token-row b { font-size: 11px; }
+.token-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 9px; }
+.token-value { margin-top: 14px; padding: 13px; border: 1px dashed #7092eb; border-radius: 10px; background: #f4f8ff; font-family: ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; }
+.token-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 22px; }
+.token-form label { display: block; margin-bottom: 8px; color: #303d59; font-size: 11px; font-weight: 750; }
+.token-form input { width: 100%; min-height: 43px; padding: 9px 12px; border: 1px solid #e1e6f0; border-radius: 9px; color: var(--ink); background: #fbfcfe; font: inherit; font-size: 11px; }
+.token-form input:focus { outline: none; border-color: #7092eb; box-shadow: 0 0 0 3px rgba(84,127,231,.12); background: white; }
+.token-form > div { flex: 1 1 260px; }
+.token-form button { min-height: 43px; }
+.admin-back-link { display: inline-block; margin-bottom: 14px; color: var(--muted); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.admin-back-link:hover { color: var(--blue-dark); }
+@media (max-width: 900px) {
+    .inbox-grid { grid-template-columns: 1fr; }
+    .settings-form { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 600px) {
+    .settings-form { grid-template-columns: 1fr; }
+    .notification-row, .appeal-row { align-items: flex-start; flex-direction: column; }
+}

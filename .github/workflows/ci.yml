@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main, enhancements]
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Nainstalovat závislosti
+        run: uv sync --frozen
+      - name: Ruff (statická kontrola)
+        run: uv run ruff check app migrations scripts tests
+      - name: Alembic migrace na čerstvé databázi
+        run: |
+          export SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+        env:
+          DATABASE_URL: sqlite:////tmp/ci.db
+      - name: Pytest
+        run: uv run pytest -q
+        env:
+          SECRET_KEY: ci-test-secret-key-long-enough-32-chars!!

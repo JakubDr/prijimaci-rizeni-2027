@@ -14,7 +14,10 @@
 - první a druhá preference oboru;
 - evidenční číslo přihlášky ve tvaru `PR27-00001`;
 - nahrávání, stahování a mazání vlastních dokumentů;
-- zobrazení stavu přihlášky, bodů, pořadí podle zvolených oborů a výsledku přijetí.
+- zobrazení stavu přihlášky, bodů, pořadí podle zvolených oborů a výsledku přijetí;
+- schránka se zprávami od komise a jejich označování za přečtené;
+- podání žádosti o přezkum rozhodnutí a sledování jeho vyřízení;
+- změna hesla k vlastnímu účtu.
 
 ### Administrátor
 
@@ -25,7 +28,12 @@
 - automatické vyhodnocení kapacit a přiřazení uchazečů k oborům podle bodů a pořadí preferencí;
 - výsledkové pořadníky pro každý obor;
 - ruční změna stavu a zpráva pro uchazeče;
-- export evidovaných přihlášek, bodů a výsledků do CSV vhodného pro Excel.
+- export evidovaných přihlášek, bodů a výsledků do CSV vhodného pro Excel;
+- hromadný import bodů z CSV;
+- nastavení pravidel bodování (stropy, váhy, prah pro přijetí, pravidlo pro shodu bodů);
+- vyřizování žádostí o přezkum uchazečů a odesílání zpráv do jejich schránky;
+- správa tokenů pro čtení přes JSON API `Bearer` tokenem na `/api/v1/*`;
+- auditní stopa všech citlivých operací (append-only, chráněná i přímo v databázi).
 
 ## Ukázkové studijní obory
 
@@ -209,4 +217,34 @@ Opětovné spuštění:
 docker compose --env-file .env.docker up -d
 ```
 
-Tato Compose konfigurace slouží pro lokální ověření Docker nasazení. Pro Kubernetes bude potřeba dodat produkční `APP_ENV=production`, skutečnou hodnotu `ALLOWED_HOSTS`, TLS/HTTPS, Kubernetes Secrets a trvalé volumes. Lokální `.env.docker` se do Kubernetes nepřenáší.
+Tato Compose konfigurace slouží pro lokální ověření Docker nasazení. Hotové Kubernetes manifesty najdeš v sekci [Nasazení na Kubernetes](#nasazení-na-kubernetes) níže.
+
+## Nasazení na Kubernetes
+
+Manifesty v adresáři `k8s/` počítají se single-node nasazením se SQLite na trvalém volume. Pro větší provoz přepni `DATABASE_URL` na PostgreSQL a navyš `replicas`.
+
+1. Postav a pushni image (např. na GitHub Container Registry):
+
+   ```bash
+   docker build -t ghcr.io/<uzivatel>/prijimaci-rizeni-2027:latest .
+   docker push ghcr.io/<uzivatel>/prijimaci-rizeni-2027:latest
+   ```
+
+2. Vytvoř namespace, secret a aplikuj manifesty:
+
+   ```bash
+   kubectl create namespace prijimaci
+   kubectl -n prijimaci create secret generic prijimaci-secrets \
+     --from-literal=SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"
+   kubectl -n prijimaci apply -f k8s/app.yaml
+   ```
+
+   Než manifesty aplikuješ, uprav v `k8s/app.yaml` hostitele `prijimaci.example.edu` (ConfigMap `ALLOWED_HOSTS` i Ingress) na skutečnou doménu a obraz na skutečné jméno image. TLS certifikát vytvoř např. přes cert-manager nebo `kubectl create secret tls prijimaci-tls`.
+
+3. Init kontejner při startu spustí `alembic upgrade head`; nasazená aplikace pak běží na `/readyz` (readiness) a `/healthz` (liveness). Administrátora založíš stejně jako lokálně:
+
+   ```bash
+   kubectl -n prijimaci exec deploy/prijimaci-rizeni -c app -- python -m app.cli create-admin
+   ```
+
+Použitá architektura: Deployment s `strategy: Recreate` (kvůli RWO SQLite svazku), Service ClusterIP na portu 80, Ingress s TLS a limity CPU/paměti. Nahráné dokumenty a databáze sdílejí PVC `prijimaci-data` připojené na `/data`. Pro PostgreSQL nasazení stačí měnit jen `DATABASE_URL` v ConfigMapu, `replicas` a odstranit `Recreate`.

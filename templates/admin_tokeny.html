@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}API tokeny | Administrace{% endblock %}
+
+{% block content %}
+<section class="container dashboard-section">
+    <a class="admin-back-link" href="/admin">← Zpět na administraci</a>
+    <div class="dashboard-heading">
+        <div>
+            <span class="mini-label">ROZHRANÍ · PŘISTUPOVÉ KLÍČE</span>
+            <h1>Tokeny pro JSON API<span>.</span></h1>
+            <p>Token se ukáže pouze jednou při vytvoření. Do databáze se ukládá jen jeho hash. Použití: <code>Authorization: Bearer &lt;token&gt;</code> na <code>/api/v1/*</code>.</p>
+        </div>
+    </div>
+
+    {% if request.query_params.get("chyba") == "jméno_tokenu" %}<div class="alert alert-error">Jméno tokenu je povinné a maximálně 60 znaků.</div>{% endif %}
+    {% if request.query_params.get("chyba") == "token_jmeno_uz_pouzito" %}<div class="alert alert-error">Token s tímto jménem už existuje. Zvol jiné jméno.</div>{% endif %}
+    {% if request.query_params.get("stav") == "zruseno" %}<div class="alert alert-success">Token byl zrušen a nelze s ním nadále volat API.</div>{% endif %}
+
+    {% if new_token %}
+    <div class="token-value"><b>{{ new_token_name }}:</b> {{ new_token }}<br><small>Token se už nikdy nezobrazí. Ulož si ho ihned.</small></div>
+    {% endif %}
+
+    <div class="panel admin-table-panel">
+        <form method="post" action="/admin/tokeny" class="token-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div>
+                <label for="token-name">Jméno nového tokenu</label>
+                <input id="token-name" name="name" maxlength="60" required placeholder="např. studijni-osystem">
+            </div>
+            <button class="button button-primary" type="submit">Vytvořit token <span>+</span></button>
+        </form>
+
+        <div class="token-list">
+            {% for token in tokens %}
+            <div class="token-row {% if not token.is_active %}notification-read{% endif %}">
+                <div>
+                    <b>{{ token.name }}</b>
+                    <small>{{ "Aktivní" if token.is_active else "Zrušený" }} · vytvořen {{ token.created_at.strftime('%d.%m.%Y %H:%M') }} · hash {{ token.token_hash[:12] }}…</small>
+                </div>
+                {% if token.is_active %}
+                <form method="post" action="/admin/tokeny/{{ token.id }}/zrusit">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="document-delete" type="submit">Zrušit token</button>
+                </form>
+                {% endif %}
+            </div>
+            {% else %}
+            <div class="document-empty"><strong>Zatím žádné tokeny</strong><span>Vytvoř první token pro přístup k JSON API.</span></div>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endblock %}

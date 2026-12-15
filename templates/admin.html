@@ -15,7 +15,16 @@
         </div>
     </div>
 
+    <nav class="admin-subnav">
+        <a href="/admin/bodovani">Pravidla bodování</a>
+        <a href="/admin/import">Hromadný import bodů</a>
+        <a href="/admin/odvolani">Žádosti o přezkum</a>
+        <a href="/admin/tokeny">API tokeny</a>
+        <a href="/admin/audit">Audit log</a>
+    </nav>
+
     {% if notice %}<div class="alert alert-success">{{ notice }}</div>{% endif %}
+    {% if problem %}<div class="alert alert-error">{{ problem }}</div>{% endif %}
 
     <div class="admin-stat-grid admin-stat-grid-four">
         <div class="panel"><span class="mini-label">UCHAZEČI</span><div class="admin-stat-number">{{ total }}</div><p class="overview-description">Registrované účty</p></div>
@@ -155,6 +164,17 @@
                 </tbody>
             </table>
         </div>
+    </div>
+
+    <div class="panel admin-table-panel">
+        <div class="panel-heading"><div><span class="mini-label">05 / KOMUNIKACE</span><h2>Odeslat zprávu uchazeči</h2><p>Zpráva se objeví v schránce uchazeče po jeho příštím přihlášení.</p></div></div>
+        <form method="post" action="/admin/zpravy" class="admin-program-form">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <div><label for="msg-username">Uživatelské jméno</label><input id="msg-username" name="username" maxlength="32" required placeholder="např. uchazec01"></div>
+            <div><label for="msg-title">Titulek</label><input id="msg-title" name="title" maxlength="120" required placeholder="Doplň chybějící dokument"></div>
+            <div class="admin-program-description"><label for="msg-body">Text zprávy</label><textarea id="msg-body" name="body" rows="2" maxlength="2000" required placeholder="Popis, co uchazeč potřebuje vědět."></textarea></div>
+            <button class="button button-primary" type="submit">Odeslat zprávu <span>→</span></button>
+        </form>
     </div>
 </section>
 {% endblock %}
