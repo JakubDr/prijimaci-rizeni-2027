@@ -4,9 +4,10 @@ from secrets import compare_digest
 
 from email_validator import EmailNotValidError, validate_email
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from sqlalchemy import func, select
+from fastapi.templating import Jinja2Templates
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 from starlette.middleware.sessions import SessionMiddleware
@@ -23,6 +24,7 @@ from app.models import (
     UploadedDocument,
     User,
 )
+from app.paths import STATIC_DIR, TEMPLATES_DIR
 from app.security import create_csrf_token, hash_password, verify_password
 from app.services.admissions import rank_applications_for_program
 from app.services.documents import (
@@ -81,28 +83,27 @@ async def security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
 
+    response.headers["Content-Security-Policy"] = (
+        "default-src 'self'; "
+        "base-uri 'self'; "
+        "form-action 'self'; "
+        "frame-ancestors 'none'; "
+        "object-src 'none'; "
+        "script-src 'self'; "
+        "style-src 'self'; "
+        "img-src 'self' data:; "
+        "font-src 'self'"
+    )
+
     if is_production:
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "base-uri 'self'; "
-            "form-action 'self'; "
-            "frame-ancestors 'none'; "
-            "object-src 'none'; "
-            "script-src 'self'; "
-            "style-src 'self'; "
-            "img-src 'self' data:; "
-            "font-src 'self'"
-        )
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
 
     return response
 
 
-STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
-TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
-
-from fastapi.templating import Jinja2Templates
 
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
@@ -166,6 +167,23 @@ def get_current_user(request: Request, db: Session) -> User | None:
 def health_check():
     return {
         "status": "ok",
+        "application": "prijimaci-rizeni-2027",
+    }
+
+
+@app.get("/readyz")
+def readiness_check(db: Session = Depends(get_db)):
+    """Overeni pripravenosti pro Kubernetes readiness probe (cte nade databazi)."""
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        return JSONResponse(
+            status_code=503,
+            content={"status": "not-ready", "application": "prijimaci-rizeni-2027"},
+        )
+
+    return {
+        "status": "ready",
         "application": "prijimaci-rizeni-2027",
     }
 

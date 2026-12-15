@@ -12,10 +12,11 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models import AdmissionApplication, ApplicationChoice, ExamResult, StudyProgram, User
+from app.paths import TEMPLATES_DIR
 from app.services.admissions import rank_applications_for_program
 
 router = APIRouter()
-templates = Jinja2Templates(directory="templates")
+templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 APPLICATION_STATUSES = ("Podaná", "Kontrola", "Přijat/a", "Nepřijat/a")
 
 
