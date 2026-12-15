@@ -27,6 +27,6 @@ jobs:
         env:
           DATABASE_URL: sqlite:////tmp/ci.db
       - name: Pytest
-        run: uv run pytest -q
+        run: uv run python -m pytest -q
         env:
           SECRET_KEY: ci-test-secret-key-long-enough-32-chars!!
